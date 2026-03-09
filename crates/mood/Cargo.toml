@@ -13,6 +13,7 @@ keywords.workspace = true
 clogbox-enum.workspace = true
 clogbox-module.workspace = true
 clogbox-params.workspace = true
+clogbox-oscillators.workspace = true
 
 az.workspace = true
 generic-array.workspace = true

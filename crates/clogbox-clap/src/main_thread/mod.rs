@@ -15,6 +15,7 @@ use clogbox_enum::enum_map::EnumMapArray;
 use clogbox_enum::{count, seq, typenum, Enum, Mono, Sequential, Stereo};
 use clogbox_module::Module;
 use serde::Deserializer;
+use std::cell::RefCell;
 use std::ffi::CStr;
 use std::fmt::Write;
 
@@ -182,10 +183,10 @@ pub struct MainThread<'host, P: Plugin> {
     pub(crate) host: HostMainThreadHandle<'host>,
     pub(crate) shared: Shared<P>,
     #[cfg(feature = "gui")]
-    pub(crate) gui: GuiHandle<P>,
-    pub(crate) plugin: P,
+    pub(crate) gui: RefCell<GuiHandle<P>>,
+    pub(crate) plugin: RefCell<P>,
     pub(crate) plugin_configuration: PluginConfiguration,
-    log_extension: Option<log::LogExtension>,
+    log_extension: RefCell<Option<log::LogExtension>>,
 }
 
 impl<'host, P: Plugin> MainThread<'host, P> {
@@ -198,21 +199,21 @@ impl<'host, P: Plugin> MainThread<'host, P> {
             host,
             shared: shared.clone(),
             #[cfg(feature = "gui")]
-            gui: GuiHandle::default(),
-            plugin,
+            gui: RefCell::new(GuiHandle::default()),
+            plugin: RefCell::new(plugin),
             plugin_configuration,
             #[cfg(feature = "log")]
-            log_extension,
+            log_extension: RefCell::new(log_extension),
         })
     }
 }
 
 impl<P: Plugin> PluginMainThreadParams for MainThread<'_, P> {
-    fn count(&mut self) -> u32 {
+    fn count(&self) -> u32 {
         count::<P::Params>() as _
     }
 
-    fn get_info(&mut self, param_index: u32, info: &mut ParamInfoWriter) {
+    fn get_info(&self, param_index: u32, info: &mut ParamInfoWriter) {
         let index = param_index as usize;
         if index < count::<P::Params>() {
             let p = P::Params::from_usize(index);
@@ -235,7 +236,7 @@ impl<P: Plugin> PluginMainThreadParams for MainThread<'_, P> {
         }
     }
 
-    fn get_value(&mut self, param_id: ClapId) -> Option<f64> {
+    fn get_value(&self, param_id: ClapId) -> Option<f64> {
         let index = param_id.get() as usize;
         if index < count::<P::Params>() {
             Some(self.shared.params.get_clap_value(P::Params::from_usize(index)))
@@ -244,7 +245,7 @@ impl<P: Plugin> PluginMainThreadParams for MainThread<'_, P> {
         }
     }
 
-    fn value_to_text(&mut self, param_id: ClapId, value: f64, writer: &mut ParamDisplayWriter) -> std::fmt::Result {
+    fn value_to_text(&self, param_id: ClapId, value: f64, writer: &mut ParamDisplayWriter) -> std::fmt::Result {
         let index = param_id.get() as usize;
         if index < count::<P::Params>() {
             let param = P::Params::from_usize(index);
@@ -254,7 +255,7 @@ impl<P: Plugin> PluginMainThreadParams for MainThread<'_, P> {
         }
     }
 
-    fn text_to_value(&mut self, param_id: ClapId, text: &CStr) -> Option<f64> {
+    fn text_to_value(&self, param_id: ClapId, text: &CStr) -> Option<f64> {
         let index = param_id.get() as usize;
         if index < count::<P::Params>() {
             let text = text.to_string_lossy();
@@ -266,7 +267,7 @@ impl<P: Plugin> PluginMainThreadParams for MainThread<'_, P> {
         }
     }
 
-    fn flush(&mut self, events: &InputEvents, _: &mut OutputEvents) {
+    fn flush(&self, events: &InputEvents, _: &mut OutputEvents) {
         ::log::debug!("MainThread::flush");
         for event in events {
             let Some(event) = event.as_event::<ParamValueEvent>() else {
@@ -291,7 +292,7 @@ impl<P: Plugin> PluginMainThreadParams for MainThread<'_, P> {
 impl<'a, P: Plugin + 'a> PluginMainThread<'a, Shared<P>> for MainThread<'a, P> {}
 
 impl<P: Plugin> PluginAudioPortsImpl for MainThread<'_, P> {
-    fn count(&mut self, is_input: bool) -> u32 {
+    fn count(&self, is_input: bool) -> u32 {
         if is_input {
             P::AUDIO_IN_LAYOUT.len() as _
         } else {
@@ -299,7 +300,7 @@ impl<P: Plugin> PluginAudioPortsImpl for MainThread<'_, P> {
         }
     }
 
-    fn get(&mut self, index: u32, is_input: bool, writer: &mut AudioPortInfoWriter) {
+    fn get(&self, index: u32, is_input: bool, writer: &mut AudioPortInfoWriter) {
         fn write_port_info<E>(writer: &mut AudioPortInfoWriter, index: u32, layout: Layout<E>) {
             let is_main = if layout.main {
                 AudioPortFlags::IS_MAIN
@@ -331,8 +332,8 @@ impl<P: Plugin> PluginAudioPortsImpl for MainThread<'_, P> {
 
 #[cfg(feature = "log")]
 impl<P: Plugin> clack_extensions::timer::PluginTimerImpl for MainThread<'_, P> {
-    fn on_timer(&mut self, timer_id: clack_extensions::timer::TimerId) {
-        if let Some(ext) = &mut self.log_extension {
+    fn on_timer(&self, timer_id: clack_extensions::timer::TimerId) {
+        if let Some(ext) = self.log_extension.borrow_mut().as_mut() {
             ext.on_timer(self.host.shared(), timer_id);
         }
     }
@@ -355,19 +356,19 @@ struct Decode<E: Enum> {
 }
 
 impl<P: Plugin> PluginStateImpl for MainThread<'_, P> {
-    fn save(&mut self, output: &mut OutputStream) -> Result<(), PluginError> {
+    fn save(&self, output: &mut OutputStream) -> Result<(), PluginError> {
         postcard::to_io(
             &Encode {
                 params: &self.shared.params,
                 #[cfg(feature = "gui")]
-                gui: self.gui.save()?,
+                gui: self.gui.borrow_mut().save()?,
             },
             output,
         )?;
         Ok(())
     }
 
-    fn load(&mut self, input: &mut InputStream) -> Result<(), PluginError> {
+    fn load(&self, input: &mut InputStream) -> Result<(), PluginError> {
         let (
             Decode {
                 params,
@@ -379,14 +380,14 @@ impl<P: Plugin> PluginStateImpl for MainThread<'_, P> {
         self.shared.params.store_all_values(params);
         #[cfg(feature = "gui")]
         if let Some(gui) = gui {
-            self.gui.load(gui)?;
+            self.gui.borrow_mut().load(gui)?;
         }
         Ok(())
     }
 }
 
 impl<P: Plugin> PluginNotePortsImpl for MainThread<'_, P> {
-    fn count(&mut self, is_input: bool) -> u32 {
+    fn count(&self, is_input: bool) -> u32 {
         let count = if is_input {
             P::NOTE_IN_LAYOUT.len() as _
         } else {
@@ -396,7 +397,7 @@ impl<P: Plugin> PluginNotePortsImpl for MainThread<'_, P> {
         count
     }
 
-    fn get(&mut self, index: u32, is_input: bool, writer: &mut NotePortInfoWriter) {
+    fn get(&self, index: u32, is_input: bool, writer: &mut NotePortInfoWriter) {
         let layout_name = if is_input {
             P::NOTE_IN_LAYOUT[index as usize].name
         } else {

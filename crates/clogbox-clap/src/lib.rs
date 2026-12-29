@@ -29,6 +29,7 @@ use clack_plugin::host::HostMainThreadHandle;
 pub use clack_plugin::host::HostSharedHandle;
 pub use clack_plugin::plugin;
 pub use clack_plugin::plugin::features;
+pub use clack_plugin::plugin::PluginError;
 use clack_plugin::prelude::*;
 use std::ffi::CStr;
 use std::marker::PhantomData;

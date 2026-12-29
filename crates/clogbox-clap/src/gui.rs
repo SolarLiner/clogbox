@@ -166,21 +166,23 @@ impl<P: main_thread::Plugin> GuiHandle<P> {
 
 macro_rules! delegate_gui_method {
     ($self:ident : $name:ident ($($arg:expr),*); $error:expr) => {{
-        let Some(handle) = $self.gui.handle.as_mut() else {
+        let mut gui = $self.gui.borrow_mut();
+        let Some(handle) = gui.handle.as_mut() else {
             return $error;
         };
         log::debug!("Calling GUI method: {}(...)", stringify!($name));
-        handle.$name($($arg),*)
+        let result = handle.$name($($arg),*);
+        result
     }};
 }
 
 impl<P: main_thread::Plugin> PluginGuiImpl for super::main_thread::MainThread<'_, P> {
-    fn is_api_supported(&mut self, gui_config: clap_gui::GuiConfiguration) -> bool {
+    fn is_api_supported(&self, gui_config: clap_gui::GuiConfiguration) -> bool {
         log::debug!("[is_api_supported] {gui_config:?}");
         self.get_preferred_api().map_or(false, |api| api == gui_config)
     }
 
-    fn get_preferred_api(&mut self) -> Option<clap_gui::GuiConfiguration> {
+    fn get_preferred_api(&self) -> Option<clap_gui::GuiConfiguration> {
         log::debug!("[get_preferred_api]");
         if cfg!(target_os = "macos") {
             Some(clap_gui::GuiConfiguration {
@@ -202,45 +204,48 @@ impl<P: main_thread::Plugin> PluginGuiImpl for super::main_thread::MainThread<'_
         }
     }
 
-    fn create(&mut self, _configuration: clap_gui::GuiConfiguration) -> Result<(), PluginError> {
+    fn create(&self, _configuration: clap_gui::GuiConfiguration) -> Result<(), PluginError> {
         log::debug!("[create]");
-        if self.gui.view.is_none() {
-            self.gui.view = Some(self.plugin.view()?);
+        if self.gui.borrow().view.is_none() {
+            let view = self.plugin.borrow_mut().view()?;
+            self.gui.borrow_mut().view = Some(view);
         }
         Ok(())
     }
 
-    fn destroy(&mut self) {
+    fn destroy(&self) {
         log::debug!("[destroy]");
-        self.gui.view.take();
-        self.gui.handle.take();
+        self.gui.borrow_mut().view.take();
+        self.gui.borrow_mut().handle.take();
     }
 
-    fn set_scale(&mut self, scale: f64) -> Result<(), PluginError> {
+    fn set_scale(&self, scale: f64) -> Result<(), PluginError> {
         delegate_gui_method!(self: send_event(GuiEvent::SetScale(scale)); Err(PluginError::Message("GUI instance not created")))
     }
 
-    fn get_size(&mut self) -> Option<GuiSize> {
+    fn get_size(&self) -> Option<GuiSize> {
         delegate_gui_method!(self : get_size(); None)
     }
 
-    fn set_size(&mut self, size: GuiSize) -> Result<(), PluginError> {
+    fn set_size(&self, size: GuiSize) -> Result<(), PluginError> {
         delegate_gui_method!(self : send_event(GuiEvent::Resize(size)); Err(PluginError::Message("GUI instance not created")))
     }
 
-    fn set_parent(&mut self, window: Window) -> Result<(), PluginError> {
+    fn set_parent(&self, window: Window) -> Result<(), PluginError> {
         log::debug!("[set_parent] <window>");
         self.gui
+            .borrow_mut()
             .create_instance(self.host.shared(), window, self.shared.clone())
     }
 
-    fn set_transient(&mut self, window: Window) -> Result<(), PluginError> {
+    fn set_transient(&self, window: Window) -> Result<(), PluginError> {
         log::debug!("[set_transient] <window>");
         self.gui
+            .borrow_mut()
             .create_instance(self.host.shared(), window, self.shared.clone())
     }
 
-    fn suggest_title(&mut self, title: &str) {
+    fn suggest_title(&self, title: &str) {
         log::debug!("[suggest_title] {title}");
         match delegate_gui_method!(self: send_event(GuiEvent::SetTitle(title.to_string())); ()) {
             Ok(()) => {}
@@ -248,12 +253,12 @@ impl<P: main_thread::Plugin> PluginGuiImpl for super::main_thread::MainThread<'_
         }
     }
 
-    fn show(&mut self) -> Result<(), PluginError> {
+    fn show(&self) -> Result<(), PluginError> {
         log::debug!("[show]");
         Err(PluginError::Message("Not implemented"))
     }
 
-    fn hide(&mut self) -> Result<(), PluginError> {
+    fn hide(&self) -> Result<(), PluginError> {
         log::debug!("[hide]");
         Err(PluginError::Message("Not implemented"))
     }

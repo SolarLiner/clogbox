@@ -180,7 +180,8 @@ impl<E: ParamId, SharedData: 'static + Send + Sync + Clone> EguiHandle<E, Shared
                     let context = context.take().unwrap();
                     context.notifier.add_listener({
                         let ctx = ctx.clone();
-                        move |event| {
+                        move |_| {
+                            log::info!("Param notified: request repaint");
                             ctx.request_repaint();
                         }
                     });

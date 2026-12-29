@@ -6,7 +6,6 @@ from argparse import ArgumentParser
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
-from typing import Optional
 
 
 @dataclass
@@ -21,7 +20,7 @@ class BundleClap:
         return self.input.with_stem(self.name).with_suffix(".clap")
 
     @classmethod
-    def from_args(cls, args: Optional[str] = None):
+    def from_args(cls, args: str | None = None):
         parser = ArgumentParser(description="Generate .clap files")
         parser.add_argument("input", help="Input library", type=Path)
         parser.add_argument("--id", help="Bundle identifier", type=str, required=True)

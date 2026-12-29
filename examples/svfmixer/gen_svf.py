@@ -10,12 +10,11 @@
 from pathlib import Path
 
 import sympy as sp
-
 from clogbox.filters import (
     drive,
-    ota_integrator,
-    hyperbolic_unbounded,
     hyperbolic_bounded,
+    hyperbolic_unbounded,
+    ota_integrator,
 )
 from clogbox.filters.svf import SvfInput
 

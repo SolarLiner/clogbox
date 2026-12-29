@@ -1,14 +1,13 @@
 import io
 import typing
 from dataclasses import dataclass, field
-from typing import Optional, Tuple, Union
 
 import sympy as sp
-from sympy.codegen.ast import value_const
+import sympy.matrices.expressions as mat
 from sympy.codegen import ast
+from sympy.codegen.ast import value_const
 from sympy.printing.codeprinter import requires
 from sympy.printing.rust import RustCodePrinter, known_functions
-import sympy.matrices.expressions as mat
 from sympy.utilities import codegen
 
 RUST_CODE_PREAMBLE = """#![allow(unused_imports, dead_code, non_snake_case, non_camel_case_types)]
@@ -20,12 +19,16 @@ class ClogboxRustCodePrinter(RustCodePrinter):
 
     type_mappings = RustCodePrinter.type_mappings | {ast.float32: "T", ast.float64: "T"}
 
-    _function_uses = {func: {"num_traits::Float"} for func in known_functions}
+    _function_uses: typing.ClassVar[dict[str, set[str]]] = {
+        func: {"num_traits::Float"} for func in known_functions
+    }
 
-    _function_typeparams = {func: {"Float"} for func in known_functions}
+    _function_typeparams: typing.ClassVar[dict[str, set[str]]] = {
+        func: {"Float"} for func in known_functions
+    }
 
-    _default_uses = {"num_traits::Float"}
-    _default_typeparams = {"Float"}
+    _default_uses: typing.ClassVar[set[str]] = {"num_traits::Float"}
+    _default_typeparams: typing.ClassVar[set[str]] = {"Float"}
 
     def __init__(self, settings=None):
         if settings is None:
@@ -38,7 +41,7 @@ class ClogboxRustCodePrinter(RustCodePrinter):
         self.uses: set[str] = self._default_uses.copy()
         self.type_params: set[str] = self._default_typeparams.copy()
 
-    def get_type_params(self, remove: Optional[set[str]] = None) -> str:
+    def get_type_params(self, remove: set[str] | None = None) -> str:
         if remove is None:
             remove = set()
         params = self.type_params - remove
@@ -79,7 +82,7 @@ class ClogboxRustCodePrinter(RustCodePrinter):
 
     @requires(type_params={"Float"}, uses={"num_traits::Float"})
     def _print_sign(self, expr: sp.sign):
-        base = "({})".format(self._print(expr.args[0]))
+        base = f"({self._print(expr.args[0])})"
         match expr.args[0]:
             case sp.MatrixBase():
                 return f"{base}.map(T::signum)"
@@ -138,7 +141,7 @@ class ClogboxRustCodePrinter(RustCodePrinter):
     def _print_NegativeInfinity(self, expr, _type=False):
         return "T::NEG_INFINITY()"
 
-    def _print_Tuple(self, expr: Tuple):
+    def _print_Tuple(self, expr: tuple):
         return "({values})".format(values=", ".join(self._print(x) for x in expr.args))
 
     def _print_Piecewise(self, expr: sp.Piecewise):
@@ -146,16 +149,10 @@ class ClogboxRustCodePrinter(RustCodePrinter):
             expr, _ = expr.args[0]
             return self._print(expr)
         arms = [
-            self._indent_codestring(
-                "_ if {cond} => {expr},".format(
-                    cond=self._print(cond), expr=self._print(expr)
-                )
-            )
+            self._indent_codestring(f"_ if {self._print(cond)} => {self._print(expr)},")
             for expr, cond in expr.args[:-1]
         ]
-        arms.append(
-            self._indent_codestring("_ => {}".format(self._print(expr.args[-1][0])))
-        )
+        arms.append(self._indent_codestring(f"_ => {self._print(expr.args[-1][0])}"))
         arms = "\n".join(arms)
         return f"match () {{\n{arms}\n}}"
 
@@ -220,9 +217,7 @@ class ClogboxRustCodePrinter(RustCodePrinter):
         return super()._print_CodeBlock(expr)
 
     def _print_Scope(self, scope: ast.Scope):
-        return "{{\n{body}\n}}".format(
-            body=self._indent_codestring(self._print_CodeBlock(scope.body))
-        )
+        return f"{{\n{self._indent_codestring(self._print_CodeBlock(scope.body))}\n}}"
 
     def _indent_codestring(self, codestring):
         return "\n".join([self.tab + line for line in codestring.split("\n")])
@@ -280,7 +275,7 @@ class ClogboxCodegen(codegen.RustCodeGen):
         return f"pub fn {routine.name}{typeparams}({args}) -> {rtype}"
 
 
-def render_as_module(content, printer: Optional[ClogboxRustCodePrinter] = None) -> str:
+def render_as_module(content, printer: ClogboxRustCodePrinter | None = None) -> str:
     if not printer:
         printer = ClogboxRustCodePrinter()
     str = printer.doprint(content)
@@ -298,8 +293,8 @@ def render_as_module(content, printer: Optional[ClogboxRustCodePrinter] = None) 
 
 def codegen_module(
     routines,
-    printer: Optional[ClogboxRustCodePrinter] = None,
-    codegen: Optional[ClogboxCodegen] = None,
+    printer: ClogboxRustCodePrinter | None = None,
+    codegen: ClogboxCodegen | None = None,
     project: str = "clogbox",
 ) -> str:
     if not printer:
@@ -378,11 +373,11 @@ def generate_scope(exprs: list[sp.Expr]) -> ast.Scope:
 
 def generate_differentiable(
     f: io.TextIOBase,
-    expr: Union[sp.Expr, sp.Eq],
-    variable: Union[sp.Symbol, sp.MatrixBase],
+    expr: sp.Expr | sp.Eq,
+    variable: sp.Symbol | sp.MatrixBase,
     struct_name="Equation",
-    printer: Optional[RustCodePrinter] = None,
-    codegen: Optional[ClogboxCodegen] = None,
+    printer: RustCodePrinter | None = None,
+    codegen: ClogboxCodegen | None = None,
     runtime_invert=False,
     evalf=23,
 ):
@@ -422,13 +417,13 @@ def generate_differentiable(
         var_symbols = {variable}
     fields = sorted(expr.free_symbols - var_symbols, key=lambda s: s.name)
 
-    fields_str: list[str] = list()
+    fields_str: list[str] = []
     for field in fields:
         type_ = get_type(field)
         if type_.startswith("na::"):
             codegen.printer.uses.add("nalgebra as na")
             codegen.printer.type_params.add("na::Scalar")
-        fields_str.append(f"pub {str(field)}: {type_},")
+        fields_str.append(f"pub {field!s}: {type_},")
 
     typeparams = codegen.printer.get_type_params(remove={"Float"})
 
@@ -459,10 +454,11 @@ impl<T: Copy + na::Scalar + na::RealField + FloatConst + CastFrom<f64>> root_eq:
     
     fn eval_with_inv_jacobian(&self, matrix: {vview_type}) -> ({vtype}, {mtype}) {{\n"""
         )
-        for i, name in enumerate(variable):
-            f.write(f"        let {str(name)} = matrix[{i}];\n")
+        f.writelines(
+            f"        let {name!s} = matrix[{i}];\n" for i, name in enumerate(variable)
+        )
         for field in fields:
-            f.write(f"        let {str(field)} = self.{str(field)};\n")
+            f.write(f"        let {field!s} = self.{field!s};\n")
 
         indented = IndentStream(f, indent=" " * 8)
         if runtime_invert:
@@ -482,12 +478,12 @@ impl<T: Copy + na::Scalar + na::RealField + FloatConst + CastFrom<f64>> root_eq:
 impl<T: Copy + Float + FloatConst + CastFrom<f64>> root_eq::Differentiable for {struct_name}<T> {{
     type Scalar = T;
 
-    fn eval_with_derivative(&self, {str(variable)}: T) -> (T, T) {{
+    fn eval_with_derivative(&self, {variable!s}: T) -> (T, T) {{
 """
         )
         s = IndentStream(f, indent=" " * 8)
         for field in fields:
-            s.write(f"let {str(field)} = self.{str(field)};\n")
+            s.write(f"let {field!s} = self.{field!s};\n")
 
         diff = sp.diff(expr, variable)
         block = generate_scope([expr, diff])

@@ -1,15 +1,13 @@
 from io import StringIO
 
+import pytest
 import sympy as sp
-
 from clogbox.codegen import (
-    ClogboxRustCodePrinter,
     ClogboxCodegen,
+    ClogboxRustCodePrinter,
     codegen_module,
     generate_differentiable,
 )
-
-import pytest
 
 
 @pytest.fixture

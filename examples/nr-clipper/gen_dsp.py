@@ -11,14 +11,13 @@ from io import StringIO
 from pathlib import Path
 
 import sympy as sp
-
-from clogbox.codegen import generate_differentiable, ClogboxCodegen, codegen_module
+from clogbox.codegen import ClogboxCodegen, codegen_module, generate_differentiable
 from clogbox.filters import (
-    linear_integrator,
     IntegratorInput,
-    drive,
     bias,
+    drive,
     hyperbolic_unbounded,
+    linear_integrator,
 )
 
 

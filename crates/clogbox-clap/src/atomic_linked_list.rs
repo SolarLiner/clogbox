@@ -116,7 +116,7 @@ impl<T> AtomicLinkedList<T> {
     }
 
     /// Return an iterator over all values.
-    pub fn iter(&self) -> Iter<T> {
+    pub fn iter(&self) -> Iter<'_, T> {
         let first_real = self.head.next.load(Ordering::Acquire);
         let last = self.tail.load(Ordering::Acquire);
 

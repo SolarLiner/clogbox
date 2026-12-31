@@ -61,7 +61,7 @@ impl PluginFactoryImpl for Factory {
 struct MoodEntry(PluginFactoryWrapper<Factory>);
 
 impl Entry for MoodEntry {
-    fn new(_: &CStr) -> Result<Self, EntryLoadError> {
+    fn new(_: Option<&CStr>) -> Result<Self, EntryLoadError> {
         Ok(Self(PluginFactoryWrapper::new(Factory::default())))
     }
 

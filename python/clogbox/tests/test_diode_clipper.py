@@ -1,7 +1,6 @@
 import sympy as sp
-
 from clogbox.codegen import ClogboxRustCodePrinter
-from clogbox.filters import linear_integrator, IntegratorInput
+from clogbox.filters import IntegratorInput, linear_integrator
 
 sat = sp.asinh
 

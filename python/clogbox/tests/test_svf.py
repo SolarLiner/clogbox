@@ -1,9 +1,7 @@
 from io import StringIO
 
-import sympy as sp
-
 import pytest
-
+import sympy as sp
 from clogbox.codegen import ClogboxRustCodePrinter
 from clogbox.filters import Integrator, Shaper, linear_integrator, ota_integrator
 from clogbox.filters.svf import SvfInput

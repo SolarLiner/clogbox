@@ -73,7 +73,7 @@ where
 {
     fn activate(
         host: HostAudioProcessorHandle<'a>,
-        main_thread: &mut MainThread<P::Plugin>,
+        main_thread: &MainThread<P::Plugin>,
         shared: &'a Shared<P::Plugin>,
         audio_config: PluginAudioConfiguration,
     ) -> Result<Self, PluginError> {
@@ -84,10 +84,11 @@ where
             min_frames_count: 1,
             ..audio_config
         };
+        let mut plugin = main_thread.plugin.borrow_mut();
         let context = PluginCreateContext {
             host: host.shared(),
             params: params.to_ref(),
-            processor_main_thread: &mut main_thread.plugin,
+            processor_main_thread: &mut *plugin,
             audio_config,
         };
         let mut dsp = P::create(context, &shared.user_data);
@@ -206,7 +207,6 @@ impl<P: PluginDsp> Processor<'_, P> {
                         clap_id,
                         Pckn::match_all(),
                         event.id.denormalized_to_clap_value(v),
-                        Cookie::empty(),
                     ))
                 }
             };

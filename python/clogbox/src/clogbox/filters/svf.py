@@ -1,16 +1,16 @@
 import io
 import typing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import sympy as sp
 
 from clogbox.codegen import (
-    generate_differentiable,
-    ClogboxRustCodePrinter,
     ClogboxCodegen,
+    ClogboxRustCodePrinter,
     codegen_module,
+    generate_differentiable,
 )
-from clogbox.filters import Integrator, linear_integrator, Shaper, IntegratorInput
+from clogbox.filters import Integrator, IntegratorInput, Shaper, linear_integrator
 
 
 def make_matrix_equation(eqs: typing.Iterable[sp.Eq]) -> sp.Eq:
@@ -29,8 +29,8 @@ class SvfOutput:
     def generate_module(
         self,
         f: io.TextIOBase,
-        printer: typing.Optional[ClogboxRustCodePrinter] = None,
-        codegen: typing.Optional[ClogboxCodegen] = None,
+        printer: ClogboxRustCodePrinter | None = None,
+        codegen: ClogboxCodegen | None = None,
         evalf=23,
         runtime_invert=True,
     ):
@@ -62,8 +62,12 @@ class SvfOutput:
 
 @dataclass
 class SvfInput:
-    g: sp.Basic = sp.Symbol("g", real=True, positive=True)
-    q: sp.Basic = sp.Symbol("q", real=True, positive=True)
+    g: sp.Basic = field(
+        default_factory=lambda: sp.Symbol("g", real=True, positive=True)
+    )
+    q: sp.Basic = field(
+        default_factory=lambda: sp.Symbol("q", real=True, positive=True)
+    )
     integrator: Integrator = linear_integrator
     damping_resonance: Shaper = sp.asinh
 
